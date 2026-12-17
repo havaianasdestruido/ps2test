@@ -1,0 +1,113 @@
+# Building PS2TEST
+
+## Toolchain
+
+The EE build requires a working PS2DEV/PS2SDK installation. Set these
+environment variables before invoking `make`:
+
+- `PS2DEV` — root of the PS2 development toolchain (contains `ee/bin`).
+- `PS2SDK` — root of the PS2SDK (must contain `samples/Makefile.pref` and
+  `samples/Makefile.eeglobal`).
+
+Windows:
+
+```bat
+set PS2DEV=C:\ps2dev
+set PS2SDK=%PS2DEV%\ps2sdk
+set PATH=%PS2DEV%\ee\bin;%PATH%
+make
+```
+
+POSIX:
+
+```sh
+export PS2DEV=/opt/ps2dev
+export PS2SDK="$PS2DEV/ps2sdk"
+export PATH="$PS2DEV/ee/bin:$PATH"
+make
+```
+
+If `PS2SDK` is unset, the `Makefile` fails early with an explicit message.
+
+## Build
+
+From the repository root:
+
+```sh
+make
+```
+
+This produces `PS2TEST.elf`. The `Makefile` discovers `*.c` and `*.cpp` files
+at the top level of each directory listed in `EE_SRC_DIRS`; add a directory
+there when a new module is introduced. Link libraries are:
+
+```
+-lpad -ldraw -lgraph -lmath3d -lpacket -ldma -lc
+```
+
+Clean with `make clean` (provided by `Makefile.eeglobal`).
+
+## Running
+
+- **Real hardware:** copy `PS2TEST.elf` to a memory card, USB device or HDD and
+  launch it with a homebrew loader (for example wLaunchELF). The application
+  boots directly into the controller diagnostic screen; there is no splash or
+  menu.
+- **PCSX2:** use `System > Boot ELF...` and select `PS2TEST.elf`. Configure
+  PCSX2 pad mapping so host input reaches the virtual pads.
+
+PCSX2 input is not evidence of real-hardware behavior.
+
+## Validation levels
+
+Report these separately; one does not imply the next:
+
+| Level | What it proves | Current state |
+|---|---|---|
+| Host unit tests | Portable diagnostic math only; no PS2 hardware access | Owned by other agents |
+| PS2SDK compile/link | Source builds into a valid `PS2TEST.elf` | **Not verified here** — no toolchain available |
+| PCSX2 run | Emulator compatibility and input mapping | **Not verified** |
+| Real-hardware run | Actual pad, storage and video behavior | **Not verified** |
+
+No simulated readings may be presented as measured values. A missing module is
+reported as unavailable, never inferred from a guessed format or zeroed data.
+
+## Core integration contract
+
+`docs/interface-contract.md` defines ownership but no function signatures yet.
+Until it does, the core publishes these hooks in `src/app/app.h`. Each has a
+weak no-op fallback in `src/app/app.c`, so the baseline links standalone. A
+strong definition in the owning module replaces the fallback at link time.
+
+| Hook (owner) | Contract |
+|---|---|
+| `void ps2test_controller_init(PS2TestAppState *state)` | Initialize pad diagnostics. Call `app_mark_module(state, PS2TEST_MODULE_CONTROLLER)` on success. |
+| `void ps2test_controller_poll(uint8_t port, PS2TestPadRaw *raw, uint8_t *connected)` | Fill `raw` with observed pad bytes and set `connected`; never synthesize readings. |
+| `void ps2test_controller_feed(uint8_t port, const PS2TestPadRaw *raw, uint8_t connected)` | Consume one frame of raw data for button/analog/circle/drift diagnostics. |
+| `void ps2test_vibration_stop(uint8_t port)` | Stop motors. Called on disconnect and at shutdown; also call on error. |
+| `void ps2test_graphics_init(PS2TestAppState *state)` | Initialize renderer; mark `PS2TEST_MODULE_GRAPHICS` on success. |
+| `void ps2test_graphics_render(const PS2TestAppState *state)` | Draw the current screen once per frame inside title-safe bounds. |
+| `const char *ps2test_localize(uint16_t string_id)` | Translate a `PS2TestAppStringId` (or module-owned ID) into the active language. |
+
+Fallback behavior: raw values stay zero, `connected` stays `0`, rendering is a
+no-op and localization returns an empty string. This is an explicit
+unavailable state, not a measurement.
+
+Other expected interfaces, to be confirmed by the integration owner:
+
+- Localization owns stable string IDs. Core IDs are `PS2TEST_STR_APP_TITLE`,
+  `PS2TEST_STR_APP_PORT`, `PS2TEST_STR_APP_CONNECTED`,
+  `PS2TEST_STR_APP_DISCONNECTED`, `PS2TEST_STR_APP_UNAVAILABLE` and
+  `PS2TEST_STR_APP_EXIT_HINT` (`0x0100` upward).
+- Settings exposes `en`, `ru` and `pt-BR` via `SettingsLanguage`; localization
+  should use `settings_language_code()` when selecting its table.
+- Storage modules must remain read-only by default and mark
+  `PS2TEST_MODULE_STORAGE` only when detection succeeds.
+
+## Safety notes
+
+- Memory card and HDD diagnostics never format, erase, rename, delete or write
+  without an explicit opt-in design.
+- Vibration motors stop on exit, disconnect and error.
+- Unknown or unsupported storage formats are labeled unsupported.
+- Drift diagnostics describe observed input behavior only, not physical causes.

@@ -1,0 +1,170 @@
+#include <stddef.h>
+#include <string.h>
+
+#include "app.h"
+
+/* --- Weak fallbacks -----------------------------------------------------
+ * Deliberately inert: they leave readings zeroed and connected == 0 so the
+ * UI can label the capability unavailable instead of showing fake data.
+ */
+__attribute__((weak))
+void ps2test_controller_init(PS2TestAppState *state)
+{
+    (void)state;
+}
+
+__attribute__((weak))
+void ps2test_controller_poll(uint8_t port, PS2TestPadRaw *raw, uint8_t *connected)
+{
+    (void)port;
+
+    if (raw != NULL) {
+        memset(raw, 0, sizeof(*raw));
+    }
+    if (connected != NULL) {
+        *connected = 0u;
+    }
+}
+
+__attribute__((weak))
+void ps2test_controller_feed(uint8_t port, const PS2TestPadRaw *raw, uint8_t connected)
+{
+    (void)port;
+    (void)raw;
+    (void)connected;
+}
+
+__attribute__((weak))
+void ps2test_vibration_stop(uint8_t port)
+{
+    (void)port;
+}
+
+__attribute__((weak))
+void ps2test_graphics_init(PS2TestAppState *state)
+{
+    (void)state;
+}
+
+__attribute__((weak))
+void ps2test_graphics_render(const PS2TestAppState *state)
+{
+    (void)state;
+}
+
+__attribute__((weak))
+const char *ps2test_localize(uint16_t string_id)
+{
+    (void)string_id;
+    return "";
+}
+
+/* --- Application lifecycle --------------------------------------------- */
+
+void app_init(PS2TestAppState *state)
+{
+    if (state == NULL) {
+        return;
+    }
+
+    memset(state, 0, sizeof(*state));
+    settings_init(&state->settings);
+    navigation_init(&state->nav);
+    state->screen = PS2TEST_SCREEN_CONTROLLER;
+    state->running = 1u;
+
+    ps2test_controller_init(state);
+    ps2test_graphics_init(state);
+}
+
+void app_mark_module(PS2TestAppState *state, uint8_t module_bit)
+{
+    if (state != NULL) {
+        state->module_mask = (uint8_t)(state->module_mask | module_bit);
+    }
+}
+
+void app_set_pad_status(PS2TestAppState *state, uint8_t pad_init_ok)
+{
+    if (state == NULL) {
+        return;
+    }
+
+    state->pad_init_ok = (uint8_t)(pad_init_ok ? 1u : 0u);
+    if (!state->pad_init_ok) {
+        state->pad_connected[0] = 0u;
+        state->pad_connected[1] = 0u;
+    }
+}
+
+int app_run(PS2TestAppState *state)
+{
+    uint8_t port;
+
+    if (state == NULL) {
+        return -1;
+    }
+
+    while (state->running) {
+        for (port = 0u; port < 2u; ++port) {
+            PS2TestPadRaw raw;
+            uint8_t connected = 0u;
+
+            ps2test_controller_poll(port, &raw, &connected);
+
+            if (!connected && state->pad_connected[port]) {
+                /* Disconnect: stop vibration before reporting the change. */
+                ps2test_vibration_stop(port);
+            }
+
+            state->pad_raw[port] = raw;
+            state->pad_connected[port] = connected;
+
+            if (connected) {
+                ps2test_controller_feed(port, &raw, connected);
+            }
+        }
+
+        switch (navigation_update(&state->nav,
+                                  state->pad_raw[settings_port(&state->settings)].buttons)) {
+        case NAV_ACTION_EXIT:
+            state->running = 0u;
+            break;
+        case NAV_ACTION_PORT_PREV:
+        case NAV_ACTION_PORT_NEXT:
+            /* Two opened ports: cycling reaches the other port either way. */
+            settings_cycle_port(&state->settings);
+            break;
+        case NAV_ACTION_TOGGLE_RAW:
+            settings_apply_action(&state->settings, SETTINGS_ITEM_RAW_VALUES);
+            break;
+        case NAV_ACTION_NEXT_LANGUAGE:
+            settings_apply_action(&state->settings, SETTINGS_ITEM_LANGUAGE);
+            break;
+        case NAV_ACTION_TOGGLE_TITLE_SAFE:
+            settings_apply_action(&state->settings, SETTINGS_ITEM_TITLE_SAFE);
+            break;
+        default:
+            break;
+        }
+
+        ps2test_graphics_render(state);
+        ++state->frame;
+    }
+
+    return 0;
+}
+
+void app_shutdown(PS2TestAppState *state)
+{
+    uint8_t port;
+
+    if (state == NULL) {
+        return;
+    }
+
+    for (port = 0u; port < 2u; ++port) {
+        ps2test_vibration_stop(port);
+    }
+    state->running = 0u;
+}
