@@ -1,0 +1,18 @@
+# Build artifacts
+/obj/
+/out/
+*.elf
+*.o
+*.a
+*.iso
+
+# Host test artifacts
+/tests/bin/
+*.exe
+*.obj
+
+# Editor/OS files
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
