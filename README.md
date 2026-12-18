@@ -40,18 +40,27 @@ verified on real hardware. See `docs/build.md` for the validation levels.
 
 Ownership is defined in `docs/interface-contract.md`.
 
-## Controls (core navigation)
+## Screens and controls
 
-Buttons are read from the currently selected pad port:
+Eight screens are available: controller (boot), buttons, analog, circle,
+vibration, storage, settings and help. Buttons use the PS2SDK `PAD_*` bits and
+are read from the currently selected pad port:
 
 | Input | Action |
 |---|---|
 | `START` + `SELECT` (held) | Exit the diagnostic loop |
-| `L1` / D-pad left | Previous controller port |
-| `R1` / D-pad right | Next controller port |
+| `L1` / `R1` | Previous / next diagnostic screen |
+| D-pad left / right | Previous / next controller port |
+| D-pad up / down | Previous / next settings item |
+| `CROSS` | Apply highlighted settings item |
 | `TRIANGLE` | Toggle raw / normalized value display |
 | `SQUARE` | Cycle language (`en`, `ru`, `pt-BR`) |
 | `CIRCLE` | Toggle conservative title-safe framing |
+
+Settings include language, title-safe framing, raw-value display, selected
+port, analog calibration mode (nominal vs measured center) and a 0–40%
+radial deadzone. Measured calibration is only used when the controller module
+supplies offsets; no offset is fabricated.
 
 ## Safety
 

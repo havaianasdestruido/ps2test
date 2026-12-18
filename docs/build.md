@@ -69,6 +69,11 @@ Report these separately; one does not imply the next:
 | PCSX2 run | Emulator compatibility and input mapping | **Not verified** |
 | Real-hardware run | Actual pad, storage and video behavior | **Not verified** |
 
+Core-agent validation for this change: `git diff --check` passed. No C compiler
+and no PS2SDK/PS2DEV toolchain are installed in this environment, so neither a
+host syntax check nor a `PS2TEST.elf` compile/link was performed. The 8-screen
+state machine and settings prefs are unverified beyond source inspection.
+
 No simulated readings may be presented as measured values. A missing module is
 reported as unavailable, never inferred from a guessed format or zeroed data.
 
@@ -103,6 +108,43 @@ Other expected interfaces, to be confirmed by the integration owner:
   should use `settings_language_code()` when selecting its table.
 - Storage modules must remain read-only by default and mark
   `PS2TEST_MODULE_STORAGE` only when detection succeeds.
+
+## Application screens and settings
+
+The app exposes eight screens (`PS2TestScreen` in `src/app/app.h`). The ELF still
+boots directly into `PS2TEST_SCREEN_CONTROLLER`, the live dual-analog view:
+
+0. `CONTROLLER` — live dual-analog overview (boot screen)
+1. `BUTTONS` — digital buttons and pressure
+2. `ANALOG` — analog axes and drift
+3. `CIRCLE` — circle accuracy
+4. `VIBRATION` — rumble actuators
+5. `STORAGE` — read-only memory card / HDD
+6. `SETTINGS` — language and calibration preferences
+7. `HELP` — controls reference
+
+Navigation is edge-triggered from PS2SDK `PAD_*` button bits in
+`src/app/navigation.c`: `L1`/`R1` cycle screens, D-pad left/right switch pad
+port, D-pad up/down select a settings item, `CROSS` applies it, `TRIANGLE`
+toggles raw values, `SQUARE` cycles language, `CIRCLE` toggles title-safe
+framing, and held `START`+`SELECT` exits.
+
+Settings preferences (`src/app/settings.h`) cover `en`/`ru`/`pt-BR` language,
+title-safe framing, raw-value display, selected port, analog calibration mode
+(nominal center vs measured offsets) and a 0–40% radial deadzone. Changing the
+language calls `loc_set_language()`. Calibration never invents an offset: when
+measured offsets are unavailable the nominal center is used and the capability
+is shown as unavailable by the owning module.
+
+## Interfaces still needed from other owners
+
+The core keeps its weak no-op hooks in `app.h`. Strong definitions are still
+expected for: `ps2test_controller_init/poll/feed` (controller module exposes a
+different `ps2c_*` API), `ps2test_graphics_init/render` (graphics module exposes
+`renderer_*`), and `ps2test_localize` (localization exposes `loc_get()` but does
+not yet define the hook). Screen rendering for all eight screens and the label
+IDs for new settings (calibration/deadzone/help) are owned by graphics and
+localization; the core only tracks state and navigation.
 
 ## Safety notes
 

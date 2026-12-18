@@ -2,6 +2,17 @@
 #include <string.h>
 
 #include "app.h"
+#include "localization.h"
+
+/* Keep the localization table in sync with the language preference. */
+static void sync_localization(PS2TestAppState *state)
+{
+    if (state == NULL) {
+        return;
+    }
+
+    loc_set_language(loc_from_settings_language((int)state->settings.language));
+}
 
 /* --- Weak fallbacks -----------------------------------------------------
  * Deliberately inert: they leave readings zeroed and connected == 0 so the
@@ -69,8 +80,9 @@ void app_init(PS2TestAppState *state)
 
     memset(state, 0, sizeof(*state));
     settings_init(&state->settings);
+    sync_localization(state);
     navigation_init(&state->nav);
-    state->screen = PS2TEST_SCREEN_CONTROLLER;
+    app_set_screen(state, PS2TEST_SCREEN_CONTROLLER);
     state->running = 1u;
 
     ps2test_controller_init(state);
@@ -82,6 +94,31 @@ void app_mark_module(PS2TestAppState *state, uint8_t module_bit)
     if (state != NULL) {
         state->module_mask = (uint8_t)(state->module_mask | module_bit);
     }
+}
+
+void app_set_screen(PS2TestAppState *state, PS2TestScreen screen)
+{
+    if (state != NULL && (int)screen >= 0 && screen < PS2TEST_SCREEN_COUNT) {
+        state->screen = screen;
+        state->settings_item = (SettingsItem)0;
+    }
+}
+
+PS2TestScreen app_shift_screen(PS2TestScreen screen, int delta)
+{
+    int value;
+
+    if (screen < 0 || screen >= PS2TEST_SCREEN_COUNT) {
+        return PS2TEST_SCREEN_CONTROLLER;
+    }
+
+    value = (int)screen + delta;
+    value %= (int)PS2TEST_SCREEN_COUNT;
+    if (value < 0) {
+        value += (int)PS2TEST_SCREEN_COUNT;
+    }
+
+    return (PS2TestScreen)value;
 }
 
 void app_set_pad_status(PS2TestAppState *state, uint8_t pad_init_ok)
@@ -130,16 +167,37 @@ int app_run(PS2TestAppState *state)
         case NAV_ACTION_EXIT:
             state->running = 0u;
             break;
+        case NAV_ACTION_SCREEN_PREV:
+            app_set_screen(state, app_shift_screen(state->screen, -1));
+            break;
+        case NAV_ACTION_SCREEN_NEXT:
+            app_set_screen(state, app_shift_screen(state->screen, 1));
+            break;
         case NAV_ACTION_PORT_PREV:
         case NAV_ACTION_PORT_NEXT:
             /* Two opened ports: cycling reaches the other port either way. */
             settings_cycle_port(&state->settings);
+            break;
+        case NAV_ACTION_SETTINGS_PREV:
+            state->settings_item = (SettingsItem)
+                ((state->settings_item + SETTINGS_ITEM_COUNT - 1u) % SETTINGS_ITEM_COUNT);
+            break;
+        case NAV_ACTION_SETTINGS_NEXT:
+            state->settings_item = (SettingsItem)
+                ((state->settings_item + 1u) % SETTINGS_ITEM_COUNT);
+            break;
+        case NAV_ACTION_SETTINGS_APPLY:
+            settings_apply_action(&state->settings, state->settings_item);
+            if (state->settings_item == SETTINGS_ITEM_LANGUAGE) {
+                sync_localization(state);
+            }
             break;
         case NAV_ACTION_TOGGLE_RAW:
             settings_apply_action(&state->settings, SETTINGS_ITEM_RAW_VALUES);
             break;
         case NAV_ACTION_NEXT_LANGUAGE:
             settings_apply_action(&state->settings, SETTINGS_ITEM_LANGUAGE);
+            sync_localization(state);
             break;
         case NAV_ACTION_TOGGLE_TITLE_SAFE:
             settings_apply_action(&state->settings, SETTINGS_ITEM_TITLE_SAFE);

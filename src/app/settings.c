@@ -12,6 +12,8 @@ void settings_init(Settings *settings)
     settings->selected_port = 0u;
     settings->show_raw_values = 0u;
     settings->title_safe = 1u;
+    settings->calibration = SETTINGS_CALIB_NOMINAL;
+    settings->deadzone_percent = 5u;
 }
 
 void settings_reset(Settings *settings)
@@ -71,6 +73,12 @@ void settings_apply_action(Settings *settings, SettingsItem item)
     case SETTINGS_ITEM_PORT:
         settings_cycle_port(settings);
         break;
+    case SETTINGS_ITEM_CALIBRATION:
+        settings_cycle_calibration(settings);
+        break;
+    case SETTINGS_ITEM_DEADZONE:
+        settings_adjust_deadzone(settings, 5);
+        break;
     default:
         break;
     }
@@ -83,4 +91,51 @@ uint8_t settings_port(const Settings *settings)
     }
 
     return (uint8_t)(settings->selected_port & 1u);
+}
+
+SettingsCalibration settings_next_calibration(SettingsCalibration calibration)
+{
+    if (calibration >= SETTINGS_CALIB_COUNT) {
+        return SETTINGS_CALIB_NOMINAL;
+    }
+
+    return (SettingsCalibration)(((int)calibration + 1) % (int)SETTINGS_CALIB_COUNT);
+}
+
+void settings_cycle_calibration(Settings *settings)
+{
+    if (settings != NULL) {
+        settings->calibration = settings_next_calibration(settings->calibration);
+    }
+}
+
+void settings_adjust_deadzone(Settings *settings, int delta)
+{
+    int value;
+
+    if (settings == NULL) {
+        return;
+    }
+
+    value = (int)settings->deadzone_percent + delta;
+    if (value < 0) {
+        value = 0;
+    } else if (value > 40) {
+        value = 40;
+    }
+    settings->deadzone_percent = (uint8_t)value;
+}
+
+uint8_t settings_calibration_enabled(const Settings *settings)
+{
+    if (settings == NULL || settings->calibration != SETTINGS_CALIB_MEASURED) {
+        return 0u;
+    }
+
+    return 1u;
+}
+
+uint8_t settings_deadzone_percent(const Settings *settings)
+{
+    return (settings == NULL) ? 0u : settings->deadzone_percent;
 }
