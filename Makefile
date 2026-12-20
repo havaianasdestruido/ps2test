@@ -42,4 +42,7 @@ all: $(EE_BIN)
 include $(PS2SDK)/samples/Makefile.pref
 include $(PS2SDK)/samples/Makefile.eeglobal
 
-.PHONY: all
+clean:
+	rm -f $(EE_BIN) $(EE_OBJS)
+
+.PHONY: all clean
