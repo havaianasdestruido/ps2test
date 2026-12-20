@@ -13,10 +13,10 @@ const char *const LOC_TABLE_EN[(int)LOC_STR_COUNT_SENTINEL] = {
     [LOC_STR_HELP_TITLE] = "Help / Controls",
     [LOC_STR_HELP_NAVIGATION] = "Use pad to navigate and test",
     [LOC_STR_HELP_EXIT] = "SELECT+START: Exit app",
-    [LOC_STR_HELP_PORT_SWITCH] = "L1/R1 or LEFT/RIGHT: Switch port",
-    [LOC_STR_HELP_TOGGLE_RAW] = "TRIANGLE: Toggle raw values",
-    [LOC_STR_HELP_NEXT_LANG] = "SQUARE: Next language",
-    [LOC_STR_HELP_TOGGLE_TITLE_SAFE] = "CIRCLE: Toggle title-safe area",
+    [LOC_STR_HELP_PORT_SWITCH] = "L1/R1: Screen  LEFT/RIGHT: Port",
+    [LOC_STR_HELP_TOGGLE_RAW] = "Settings: Toggle raw values",
+    [LOC_STR_HELP_NEXT_LANG] = "Settings: SQUARE next language",
+    [LOC_STR_HELP_TOGGLE_TITLE_SAFE] = "Settings: Toggle title-safe area",
 
     /* Settings/menu */
     [LOC_STR_SETTINGS_TITLE] = "Settings",
@@ -31,6 +31,8 @@ const char *const LOC_TABLE_EN[(int)LOC_STR_COUNT_SENTINEL] = {
     [LOC_STR_MENU_STORAGE] = "Storage",
     [LOC_STR_MENU_SETTINGS] = "Settings",
     [LOC_STR_MENU_EXIT] = "Exit",
+    [LOC_STR_SETTINGS_CALIBRATION] = "Calibration",
+    [LOC_STR_SETTINGS_DEADZONE] = "Deadzone",
 
     /* Controller/states */
     [LOC_STR_CONTROLLER_TITLE] = "Controller diagnostics",
