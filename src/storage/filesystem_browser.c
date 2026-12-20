@@ -237,7 +237,8 @@ ps2test_hdd_error_t fs_hex_viewer_open(fs_hex_viewer_t *viewer,
         char rel[FS_BROWSER_PATH_MAX];
         char full[FS_BROWSER_PATH_MAX];
         int fd;
-        struct stat st;
+        iox_stat_t st;
+        memset(&st, 0, sizeof(st));
         path_join(rel, sizeof(rel), browser->path, name);
         snprintf(full, sizeof(full), "%s%s", browser->mountpoint, rel);
         fd = fileXioOpen(full, O_RDONLY, 0);
@@ -248,7 +249,7 @@ ps2test_hdd_error_t fs_hex_viewer_open(fs_hex_viewer_t *viewer,
         viewer->fd = fd;
         viewer->open = 1;
         viewer->offset = 0;
-        viewer->size = (fileXioGetStat(full, &st) >= 0) ? (int32_t)st.st_size : -1;
+        viewer->size = (fileXioGetStat(full, &st) >= 0) ? (int32_t)st.size : -1;
         viewer->error = PS2TEST_HDD_ERR_NONE;
         return viewer->error;
     }

@@ -2,6 +2,7 @@
 #include "font_data.h"
 
 #include <math.h>
+#include <stddef.h>
 #include <string.h>
 
 #include <tamtypes.h>
@@ -15,6 +16,25 @@
 #define RENDER_PACKET_QWORDS 32768
 #define RENDER_PACKET_MARGIN 16
 #define RENDER_MAX_TEXT 256
+
+static framebuffer_t g_frame;
+static zbuffer_t g_z;
+static packet_t *g_packet;
+static qword_t *g_q;
+static int g_width = 640;
+static int g_height = 448;
+static int g_inited = 0;
+
+static color_t make_color(uint32_t rgba32)
+{
+    color_t c;
+    c.r = (uint8_t)((rgba32 >> 24) & 0xFFu);
+    c.g = (uint8_t)((rgba32 >> 16) & 0xFFu);
+    c.b = (uint8_t)((rgba32 >> 8) & 0xFFu);
+    c.a = (uint8_t)(rgba32 & 0xFFu);
+    c.q = 1.0f;
+    return c;
+}
 
 static int packet_has_room(int qwords_needed)
 {

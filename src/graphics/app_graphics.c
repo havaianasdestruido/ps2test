@@ -69,7 +69,7 @@ static float deadzone_value(const PS2TestAppState *state)
     return (float)settings_deadzone_percent(&state->settings) / 100.0f;
 }
 
-static void text(int x, int y, uint32_t color, const char *s)
+static void text(int x, int y, const char *s, uint32_t color)
 {
     renderer_draw_text_utf8(x, y, s, color);
 }
@@ -199,14 +199,14 @@ static void screen_buttons(const PS2TestAppState *state)
         textf(380, 92, C_DIM, "D%3u L%3u R%3u U%3u",
               ps.raw_down_p, ps.raw_left_p, ps.raw_right_p, ps.raw_up_p);
     } else {
-        text(380, 60, C_DIM, tr(LOC_STR_CONTROLLER_UNAVAILABLE));
+        text(380, 60, tr(LOC_STR_CONTROLLER_UNAVAILABLE), C_DIM);
     }
 
     bt = ps2test_active_button_state();
     if (bt != NULL) {
         uint16_t count = ps2test_button_test_count(bt);
         uint16_t start = count > 10 ? (uint16_t)(count - 10) : 0;
-        text(380, 120, C_ACCENT, tr(LOC_STR_CONTROLLER_BUTTONS));
+        text(380, 120, tr(LOC_STR_CONTROLLER_BUTTONS), C_ACCENT);
         for (i = start; i < count && n < 10; ++i, ++n) {
             Ps2TestButtonEvent ev;
             if (ps2test_button_test_get_event(bt, i, &ev) != 0) continue;
@@ -227,13 +227,13 @@ static void screen_analog(const PS2TestAppState *state)
     ps2t_analog_drift_add(&dl, lx.nx, lx.ny);
     ps2t_analog_drift_add(&dr, rx.nx, rx.ny);
     ps2t_analog_drift_finalize(&dl, &ox, &oy, &sx, &sy);
-    text(20, 50, C_ACCENT, tr(LOC_STR_RESULTS_DRIFT));
+    text(20, 50, tr(LOC_STR_RESULTS_DRIFT), C_ACCENT);
     textf(20, 76, C_TEXT, "L offset %.3f %.3f  sigma %.3f %.3f n=%u",
           ox, oy, sx, sy, (unsigned)dl.count);
     ps2t_analog_drift_finalize(&dr, &ox, &oy, &sx, &sy);
     textf(20, 100, C_TEXT, "R offset %.3f %.3f  sigma %.3f %.3f n=%u",
           ox, oy, sx, sy, (unsigned)dr.count);
-    text(20, 140, C_DIM, tr(LOC_STR_SETTINGS_RAW_VALUES));
+    text(20, 140, tr(LOC_STR_SETTINGS_RAW_VALUES), C_DIM);
     textf(20, 160, C_DIM, "Deadzone %u%%", (unsigned)settings_deadzone_percent(&state->settings));
     draw_analog_panel(state, port);
 }
@@ -265,7 +265,7 @@ static void screen_circle(const PS2TestAppState *state)
         }
         renderer_draw_line(x1, y1, x2, y2, col);
     }
-    text(360, 60, C_ACCENT, tr(LOC_STR_RESULTS_CIRCLE));
+    text(360, 60, tr(LOC_STR_RESULTS_CIRCLE), C_ACCENT);
     textf(360, 80, C_TEXT, "n=%u rotations=%u coverage=%.0f%%",
           (unsigned)m->count, (unsigned)m->full_rotations,
           m->total_sweep_rad * 57.2958f / 360.0f * 100.0f);
@@ -276,9 +276,10 @@ static void screen_circle(const PS2TestAppState *state)
     textf(360, 130, C_DIM, "gaps %.2f rad disc=%u seg=%u",
           m->max_angular_gap_rad, (unsigned)m->discontinuity_count,
           (unsigned)m->segment_count);
-    text(360, 154, g_gfx.circle_recording[port] ? C_WARN : C_DIM,
-         g_gfx.circle_recording[port] ? "RECORDING" : tr(LOC_STR_RESULTS_NOT_TESTED));
-    text(360, 176, C_DIM, "CROSS start/stop   SQUARE clear");
+    text(360, 154,
+         g_gfx.circle_recording[port] ? "RECORDING" : tr(LOC_STR_RESULTS_NOT_TESTED),
+         g_gfx.circle_recording[port] ? C_WARN : C_DIM);
+    text(360, 176, "CROSS start/stop   SQUARE clear", C_DIM);
 }
 
 static void screen_vibration(const PS2TestAppState *state)
@@ -286,7 +287,7 @@ static void screen_vibration(const PS2TestAppState *state)
     uint8_t port = settings_port(&state->settings);
     PS2TestVibrationDisplay d;
     ps2test_vibration_get_display(port, &d);
-    text(20, 60, C_ACCENT, tr(LOC_STR_VIBRATION_TITLE));
+    text(20, 60, tr(LOC_STR_VIBRATION_TITLE), C_ACCENT);
     textf(20, 84, d.available ? C_GOOD : C_WARN, "available=%u actuators=%u",
           (unsigned)d.available, (unsigned)d.actuator_count);
     {
@@ -296,8 +297,8 @@ static void screen_vibration(const PS2TestAppState *state)
                   i, (int)d.roles[i], (unsigned)d.commanded[i]);
         }
     }
-    text(360, 60, C_DIM, "CROSS pulse   TRIANGLE sustain");
-    text(360, 78, C_DIM, "CIRCLE alternate   SQUARE stop");
+    text(360, 60, "CROSS pulse   TRIANGLE sustain", C_DIM);
+    text(360, 78, "CIRCLE alternate   SQUARE stop", C_DIM);
 }
 
 static void screen_storage(const PS2TestAppState *state)
@@ -305,12 +306,12 @@ static void screen_storage(const PS2TestAppState *state)
     const PS2TestStorageState *st = ps2test_storage_state();
     (void)state;
     if (st == NULL) {
-        text(20, 60, C_DIM, tr(LOC_STR_STORAGE_ERROR));
+        text(20, 60, tr(LOC_STR_STORAGE_ERROR), C_DIM);
         return;
     }
     if (st->view == PS2TEST_STORAGE_VIEW_CARDS) {
         uint8_t i;
-        text(20, 52, C_ACCENT, tr(LOC_STR_STORAGE_MEMORY_CARD));
+        text(20, 52, tr(LOC_STR_STORAGE_MEMORY_CARD), C_ACCENT);
         for (i = 0; i < MC_SLOT_COUNT; ++i) {
             textf(20, 76 + i * 18, C_TEXT, "slot %d: %s free=%dKB",
                   (int)i + 1, mc_status_to_cstr(st->cards[i].status),
@@ -337,10 +338,10 @@ static void screen_storage(const PS2TestAppState *state)
                       (unsigned)e->size_bytes);
             }
         }
-        text(360, 360, C_DIM, tr(LOC_STR_STORAGE_READONLY));
+        text(360, 360, tr(LOC_STR_STORAGE_READONLY), C_DIM);
     } else {
         uint8_t i;
-        text(20, 52, C_ACCENT, tr(LOC_STR_STORAGE_HDD));
+        text(20, 52, tr(LOC_STR_STORAGE_HDD), C_ACCENT);
         textf(20, 76, C_TEXT, "%s total=%uMB free=%uMB",
               ps2test_hdd_status_to_cstr(st->hdd.status),
               (unsigned)st->hdd.info.total_mb, (unsigned)st->hdd.info.free_mb);
@@ -362,7 +363,7 @@ static void screen_storage(const PS2TestAppState *state)
                       e->name, (unsigned)e->size_bytes);
             }
         }
-        text(360, 360, C_DIM, tr(LOC_STR_STORAGE_READONLY));
+        text(360, 360, tr(LOC_STR_STORAGE_READONLY), C_DIM);
     }
 }
 
@@ -374,7 +375,7 @@ static void screen_settings(const PS2TestAppState *state)
         LOC_STR_SETTINGS_LANGUAGE, LOC_STR_SETTINGS_RAW_VALUES
     };
     int i;
-    text(20, 56, C_ACCENT, tr(LOC_STR_SETTINGS_TITLE));
+    text(20, 56, tr(LOC_STR_SETTINGS_TITLE), C_ACCENT);
     for (i = 0; i < SETTINGS_ITEM_COUNT; ++i) {
         uint32_t col = (i == (int)state->settings_item) ? C_ACCENT : C_DIM;
         textf(20, 84 + i * 22, col, "%s", tr(ids[i]));
@@ -383,17 +384,17 @@ static void screen_settings(const PS2TestAppState *state)
           settings_language_code(state->settings.language),
           (unsigned)settings_deadzone_percent(&state->settings),
           settings_calibration_enabled(&state->settings) ? "measured" : "nominal");
-    text(20, 270, C_DIM, "UP/DOWN select  CROSS change  SQUARE language");
+    text(20, 270, "UP/DOWN select  CROSS change  SQUARE language", C_DIM);
 }
 
 static void screen_help(void)
 {
-    text(20, 56, C_ACCENT, tr(LOC_STR_HELP_TITLE));
-    text(20, 84, C_TEXT, tr(LOC_STR_HELP_NAVIGATION));
-    text(20, 108, C_DIM, tr(LOC_STR_HELP_PORT_SWITCH));
-    text(20, 130, C_DIM, tr(LOC_STR_HELP_EXIT));
-    text(20, 154, C_DIM, tr(LOC_STR_HELP_TOGGLE_RAW));
-    text(20, 176, C_DIM, tr(LOC_STR_HELP_NEXT_LANG));
+    text(20, 56, tr(LOC_STR_HELP_TITLE), C_ACCENT);
+    text(20, 84, tr(LOC_STR_HELP_NAVIGATION), C_TEXT);
+    text(20, 108, tr(LOC_STR_HELP_PORT_SWITCH), C_DIM);
+    text(20, 130, tr(LOC_STR_HELP_EXIT), C_DIM);
+    text(20, 154, tr(LOC_STR_HELP_TOGGLE_RAW), C_DIM);
+    text(20, 176, tr(LOC_STR_HELP_NEXT_LANG), C_DIM);
 }
 
 void ps2test_graphics_init(PS2TestAppState *state)

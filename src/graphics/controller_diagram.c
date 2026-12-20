@@ -1,6 +1,8 @@
 ﻿#include "controller_diagram.h"
 #include "renderer.h"
 
+#include <stddef.h>
+
 typedef struct {
     int dx;
     int dy;
