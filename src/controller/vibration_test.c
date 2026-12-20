@@ -3,7 +3,9 @@
 #include <stddef.h>
 #include <string.h>
 
-#include <pad.h>
+#ifdef __PS2__
+#include <libpad.h>
+#endif
 
 /* Local error codes (kept internal; 0 means no error). */
 #define PS2TEST_VIB_ERR_NONE        0u
@@ -63,6 +65,7 @@ static PS2TestVibrationRole vib_role_from_info(uint8_t info)
 
 static int vib_pad_ready(uint8_t port)
 {
+#ifdef __PS2__
     int state;
 
     state = padGetState((int)port, 0);
@@ -70,10 +73,15 @@ static int vib_pad_ready(uint8_t port)
         return 1;
     }
     return 0;
+#else
+    (void)port;
+    return 0;
+#endif
 }
 
 static int vib_apply(PS2TestVibrationState *st)
 {
+#ifdef __PS2__
     int rc;
 
     if (st == NULL || !vib_valid_port(st->port)) {
@@ -105,6 +113,12 @@ static int vib_apply(PS2TestVibrationState *st)
 
     st->last_error = PS2TEST_VIB_ERR_NONE;
     return 0;
+#else
+    if (st != NULL) {
+        st->last_error = PS2TEST_VIB_ERR_NOT_READY;
+    }
+    return -1;
+#endif
 }
 
 static int vib_find_role_slot(const PS2TestVibrationState *st,
@@ -183,9 +197,11 @@ static void vib_all_off(PS2TestVibrationState *st)
      * ready: a disconnect or error must never leave a motor energized. Only
      * skip when this module never discovered actuators on the port (nothing
      * was ever commanded by us, and the pad library may be uninitialized). */
+#ifdef __PS2__
     if (g_vib_initialized && vib_valid_port(st->port) && st->actuator_count > 0u) {
         (void)padSetActDirect((int)st->port, 0, (char *)st->act);
     }
+#endif
 }
 
 void ps2test_vibration_init(void)
@@ -225,9 +241,11 @@ void ps2test_vibration_reset_port(uint8_t port)
 int ps2test_vibration_discover(uint8_t port)
 {
     PS2TestVibrationState *st;
+#ifdef __PS2__
     int count;
     int i;
     int align_rc;
+#endif
 
     if (!g_vib_initialized) {
         ps2test_vibration_init();
@@ -247,6 +265,7 @@ int ps2test_vibration_discover(uint8_t port)
     st->mode = PS2TEST_VIB_MODE_IDLE;
     st->last_error = PS2TEST_VIB_ERR_NONE;
 
+#ifdef __PS2__
     if (!vib_pad_ready(port)) {
         st->status = PS2TEST_VIB_STATUS_UNAVAILABLE;
         st->last_error = PS2TEST_VIB_ERR_PAD_STATE;
@@ -297,6 +316,11 @@ int ps2test_vibration_discover(uint8_t port)
     st->mode = PS2TEST_VIB_MODE_IDLE;
     st->last_error = PS2TEST_VIB_ERR_NONE;
     return 0;
+#else
+    st->status = PS2TEST_VIB_STATUS_UNAVAILABLE;
+    st->last_error = PS2TEST_VIB_ERR_PAD_STATE;
+    return -1;
+#endif
 }
 
 int ps2test_vibration_is_available(uint8_t port)
@@ -376,11 +400,11 @@ int ps2test_vibration_set_small(uint8_t port, uint8_t value)
     if (st == NULL || st->status != PS2TEST_VIB_STATUS_READY) {
         return -1;
     }
-    st->mode = PS2TEST_VIB_MODE_MANUAL;
     if (vib_set_role_command(st, PS2TEST_VIB_ROLE_SMALL, value) != 0) {
         st->last_error = PS2TEST_VIB_ERR_NO_ACTUATOR;
         return -1;
     }
+    st->mode = PS2TEST_VIB_MODE_MANUAL;
     return vib_apply(st);
 }
 
@@ -390,11 +414,11 @@ int ps2test_vibration_set_large(uint8_t port, uint8_t value)
     if (st == NULL || st->status != PS2TEST_VIB_STATUS_READY) {
         return -1;
     }
-    st->mode = PS2TEST_VIB_MODE_MANUAL;
     if (vib_set_role_command(st, PS2TEST_VIB_ROLE_LARGE, value) != 0) {
         st->last_error = PS2TEST_VIB_ERR_NO_ACTUATOR;
         return -1;
     }
+    st->mode = PS2TEST_VIB_MODE_MANUAL;
     return vib_apply(st);
 }
 
@@ -530,6 +554,7 @@ int ps2test_vibration_start_repeated(uint8_t port, PS2TestVibrationRole role,
 
     vib_clear_commands(st);
     (void)vib_mode_begin(st, PS2TEST_VIB_MODE_REPEATED, st->mode_last_frame);
+    st->mode_phase = 1u; /* starts in the ON phase */
     st->repeat_count = count;
     st->repeat_remaining = count;
     st->repeat_on_frames = on_frames;

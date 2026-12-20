@@ -38,11 +38,20 @@ make
 ```
 
 This produces `PS2TEST.elf`. The `Makefile` discovers `*.c` and `*.cpp` files
-at the top level of each directory listed in `EE_SRC_DIRS`; add a directory
-there when a new module is introduced. Link libraries are:
+at the top level of each directory listed in `EE_SRC_DIRS` (`src`, `src/app`,
+`src/common`, `src/controller`, `src/graphics`, `src/localization`,
+`src/storage`); add a directory there when a new module is introduced.
+
+Preprocessor defines passed to every EE compile unit:
 
 ```
--lpad -ldraw -lgraph -lmath3d -lpacket -ldma -lc
+-D__PS2__ -DPS2 -DNEWLIB_PORT_AWARE
+```
+
+Link libraries are:
+
+```
+-lpad -ldraw -lgraph -lmath3d -lpacket -ldma -lfileXio -lpatches -lm -lc
 ```
 
 Clean with `make clean` (provided by `Makefile.eeglobal`).
@@ -69,10 +78,19 @@ Report these separately; one does not imply the next:
 | PCSX2 run | Emulator compatibility and input mapping | **Not verified** |
 | Real-hardware run | Actual pad, storage and video behavior | **Not verified** |
 
-Core-agent validation for this change: `git diff --check` passed. No C compiler
-and no PS2SDK/PS2DEV toolchain are installed in this environment, so neither a
-host syntax check nor a `PS2TEST.elf` compile/link was performed. The 8-screen
-state machine and settings prefs are unverified beyond source inspection.
+Core-agent validation for this change:
+
+- `git diff --check` passed.
+- Host syntax check (compile-only, no link) of the portable core files
+  `src/app/app.c`, `src/app/navigation.c` and `src/app/settings.c` passed with
+  MSVC `cl /c /W3` (via `vcvars64.bat`), zero warnings. This proves only that
+  the C sources and headers are syntactically coherent; it does not exercise
+  PS2SDK code or hardware.
+- No PS2SDK/PS2DEV toolchain is installed here, so no `PS2TEST.elf`
+  compile/link was performed. `src/main.c` includes PS2SDK headers and was not
+  host-compiled. PCSX2 and real-hardware behavior remain unverified. The
+  8-screen state machine and settings prefs are unverified beyond source
+  inspection.
 
 No simulated readings may be presented as measured values. A missing module is
 reported as unavailable, never inferred from a guessed format or zeroed data.

@@ -88,7 +88,11 @@ void        ps2test_controller_poll(uint8_t port, PS2TestPadRaw *raw, uint8_t *c
 void        ps2test_controller_feed(uint8_t port, const PS2TestPadRaw *raw, uint8_t connected);
 void        ps2test_vibration_stop(uint8_t port);
 void        ps2test_graphics_init(PS2TestAppState *state);
+void        ps2test_graphics_input(PS2TestAppState *state, uint32_t buttons);
 void        ps2test_graphics_render(const PS2TestAppState *state);
+void        ps2test_storage_init(PS2TestAppState *state);
+void        ps2test_storage_input(PS2TestAppState *state, uint32_t buttons);
+void        ps2test_storage_shutdown(PS2TestAppState *state);
 const char *ps2test_localize(uint16_t string_id);
 
 #ifdef __cplusplus

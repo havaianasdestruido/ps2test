@@ -4,6 +4,12 @@
 #include "app.h"
 #include "localization.h"
 
+#ifndef _MSC_VER
+#define PS2TEST_WEAK __attribute__((weak))
+#else
+#define PS2TEST_WEAK
+#endif
+
 /* Keep the localization table in sync with the language preference. */
 static void sync_localization(PS2TestAppState *state)
 {
@@ -18,13 +24,13 @@ static void sync_localization(PS2TestAppState *state)
  * Deliberately inert: they leave readings zeroed and connected == 0 so the
  * UI can label the capability unavailable instead of showing fake data.
  */
-__attribute__((weak))
+PS2TEST_WEAK
 void ps2test_controller_init(PS2TestAppState *state)
 {
     (void)state;
 }
 
-__attribute__((weak))
+PS2TEST_WEAK
 void ps2test_controller_poll(uint8_t port, PS2TestPadRaw *raw, uint8_t *connected)
 {
     (void)port;
@@ -37,7 +43,7 @@ void ps2test_controller_poll(uint8_t port, PS2TestPadRaw *raw, uint8_t *connecte
     }
 }
 
-__attribute__((weak))
+PS2TEST_WEAK
 void ps2test_controller_feed(uint8_t port, const PS2TestPadRaw *raw, uint8_t connected)
 {
     (void)port;
@@ -45,25 +51,51 @@ void ps2test_controller_feed(uint8_t port, const PS2TestPadRaw *raw, uint8_t con
     (void)connected;
 }
 
-__attribute__((weak))
+PS2TEST_WEAK
 void ps2test_vibration_stop(uint8_t port)
 {
     (void)port;
 }
 
-__attribute__((weak))
+PS2TEST_WEAK
 void ps2test_graphics_init(PS2TestAppState *state)
 {
     (void)state;
 }
 
-__attribute__((weak))
+PS2TEST_WEAK
+void ps2test_graphics_input(PS2TestAppState *state, uint32_t buttons)
+{
+    (void)state;
+    (void)buttons;
+}
+
+PS2TEST_WEAK
 void ps2test_graphics_render(const PS2TestAppState *state)
 {
     (void)state;
 }
 
-__attribute__((weak))
+PS2TEST_WEAK
+void ps2test_storage_init(PS2TestAppState *state)
+{
+    (void)state;
+}
+
+PS2TEST_WEAK
+void ps2test_storage_input(PS2TestAppState *state, uint32_t buttons)
+{
+    (void)state;
+    (void)buttons;
+}
+
+PS2TEST_WEAK
+void ps2test_storage_shutdown(PS2TestAppState *state)
+{
+    (void)state;
+}
+
+PS2TEST_WEAK
 const char *ps2test_localize(uint16_t string_id)
 {
     (void)string_id;
@@ -87,6 +119,7 @@ void app_init(PS2TestAppState *state)
 
     ps2test_controller_init(state);
     ps2test_graphics_init(state);
+    ps2test_storage_init(state);
 }
 
 void app_mark_module(PS2TestAppState *state, uint8_t module_bit)
@@ -108,7 +141,7 @@ PS2TestScreen app_shift_screen(PS2TestScreen screen, int delta)
 {
     int value;
 
-    if (screen < 0 || screen >= PS2TEST_SCREEN_COUNT) {
+    if ((int)screen < 0 || screen >= PS2TEST_SCREEN_COUNT) {
         return PS2TEST_SCREEN_CONTROLLER;
     }
 
@@ -146,10 +179,12 @@ int app_run(PS2TestAppState *state)
         for (port = 0u; port < 2u; ++port) {
             PS2TestPadRaw raw;
             uint8_t connected = 0u;
+            uint8_t was_connected = state->pad_connected[port];
 
+            memset(&raw, 0, sizeof(raw));
             ps2test_controller_poll(port, &raw, &connected);
 
-            if (!connected && state->pad_connected[port]) {
+            if (!connected && was_connected) {
                 /* Disconnect: stop vibration before reporting the change. */
                 ps2test_vibration_stop(port);
             }
@@ -157,13 +192,16 @@ int app_run(PS2TestAppState *state)
             state->pad_raw[port] = raw;
             state->pad_connected[port] = connected;
 
-            if (connected) {
+            if (connected || was_connected) {
                 ps2test_controller_feed(port, &raw, connected);
             }
         }
 
-        switch (navigation_update(&state->nav,
-                                  state->pad_raw[settings_port(&state->settings)].buttons)) {
+        {
+            uint8_t active_port = settings_port(&state->settings);
+            uint32_t active_buttons = state->pad_connected[active_port]
+                ? state->pad_raw[active_port].buttons : 0u;
+            switch (navigation_update(&state->nav, active_buttons)) {
         case NAV_ACTION_EXIT:
             state->running = 0u;
             break;
@@ -202,8 +240,20 @@ int app_run(PS2TestAppState *state)
         case NAV_ACTION_TOGGLE_TITLE_SAFE:
             settings_apply_action(&state->settings, SETTINGS_ITEM_TITLE_SAFE);
             break;
-        default:
-            break;
+            default:
+                break;
+            }
+        }
+
+        {
+            uint8_t active_port = settings_port(&state->settings);
+            uint32_t active_buttons = state->pad_connected[active_port]
+                ? state->pad_raw[active_port].buttons : 0u;
+            if (state->screen == PS2TEST_SCREEN_STORAGE) {
+                ps2test_storage_input(state, active_buttons);
+            } else {
+                ps2test_graphics_input(state, active_buttons);
+            }
         }
 
         ps2test_graphics_render(state);
@@ -224,5 +274,6 @@ void app_shutdown(PS2TestAppState *state)
     for (port = 0u; port < 2u; ++port) {
         ps2test_vibration_stop(port);
     }
+    ps2test_storage_shutdown(state);
     state->running = 0u;
 }

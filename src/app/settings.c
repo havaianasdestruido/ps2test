@@ -33,7 +33,7 @@ void settings_cycle_port(Settings *settings)
 
 SettingsLanguage settings_next_language(SettingsLanguage language)
 {
-    if (language >= SETTINGS_LANG_COUNT) {
+    if ((int)language < 0 || language >= SETTINGS_LANG_COUNT) {
         return SETTINGS_LANG_EN;
     }
 
@@ -77,7 +77,11 @@ void settings_apply_action(Settings *settings, SettingsItem item)
         settings_cycle_calibration(settings);
         break;
     case SETTINGS_ITEM_DEADZONE:
-        settings_adjust_deadzone(settings, 5);
+        if (settings->deadzone_percent >= 40u) {
+            settings->deadzone_percent = 0u;
+        } else {
+            settings_adjust_deadzone(settings, 5);
+        }
         break;
     default:
         break;
@@ -95,7 +99,7 @@ uint8_t settings_port(const Settings *settings)
 
 SettingsCalibration settings_next_calibration(SettingsCalibration calibration)
 {
-    if (calibration >= SETTINGS_CALIB_COUNT) {
+    if ((int)calibration < 0 || calibration >= SETTINGS_CALIB_COUNT) {
         return SETTINGS_CALIB_NOMINAL;
     }
 
