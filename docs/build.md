@@ -73,7 +73,7 @@ Report these separately; one does not imply the next:
 
 | Level | What it proves | Current state |
 |---|---|---|
-| Host unit tests | Portable diagnostic math only; no PS2 hardware access | Owned by other agents |
+| Host unit tests | Portable diagnostic math only; no PS2 hardware access | Pass: analog, circle, localization |
 | PS2SDK compile/link | Source builds into a valid `PS2TEST.elf` | **Not verified here** — no toolchain available |
 | PCSX2 run | Emulator compatibility and input mapping | **Not verified** |
 | Real-hardware run | Actual pad, storage and video behavior | **Not verified** |

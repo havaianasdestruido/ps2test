@@ -8,21 +8,26 @@ diagnostic screen**. There is no splash screen and no startup menu.
 
 ## Current status
 
-This repository is being assembled in parallel. The core baseline in this
-commit provides:
+Implemented modules:
 
-- the PS2SDK EE `Makefile` producing `PS2TEST.elf`,
-- the EE entry point (`src/main.c`) with RPC initialization, `SIO2MAN`/`PADMAN`
-  loading and pad ports 0 and 1 opened,
-- the application loop, navigation and settings modules (`src/app`),
-- build documentation (`docs/build.md`).
+- PS2SDK EE `Makefile` and `src/main.c` entry point;
+- application loop, navigation, settings and eight screens;
+- PS2 draw-library renderer with embedded Noto Sans 8x8 glyphs for
+  English, Russian and Portuguese text;
+- live pad acquisition for ports 0/1, pressure mode when supported, button
+  event log, analog normalization, dead zones, drift and circle accuracy;
+- libpad vibration discovery, patterns and guaranteed stop;
+- read-only memory card detection, directory browser and hex viewer;
+- capability-dependent read-only HDD/PFS detection, browser and hex viewer;
+- centralized `en` / `ru` / `pt-BR` localization.
 
-Diagnostic, graphics, storage and localization modules are owned separately.
-Until those modules are linked, the core uses weak no-op fallbacks and reports
-capabilities as **unavailable**. No simulated hardware readings are produced.
+No simulated hardware readings are produced. Unsupported or unavailable
+features are reported as such.
 
-Nothing in this baseline has been compiled with PS2SDK, run in PCSX2 or
-verified on real hardware. See `docs/build.md` for the validation levels.
+Validation status: host portable tests pass. PS2SDK compile/link, PCSX2 run
+and real-hardware verification remain **not performed** in this environment
+because no PS2SDK toolchain is installed. See `docs/build.md` and
+`docs/testing.md` for the validation tiers.
 
 ## Layout
 
@@ -42,20 +47,28 @@ Ownership is defined in `docs/interface-contract.md`.
 
 ## Screens and controls
 
-Eight screens are available: controller (boot), buttons, analog, circle,
-vibration, storage, settings and help. Buttons use the PS2SDK `PAD_*` bits and
-are read from the currently selected pad port:
+Eight screens: controller (boot), buttons, analog, circle, vibration,
+storage, settings and help. Global controls:
 
 | Input | Action |
 |---|---|
 | `START` + `SELECT` (held) | Exit the diagnostic loop |
-| `L1` / `R1` | Previous / next diagnostic screen |
+| `L1` / `R1` | Previous / next screen |
 | D-pad left / right | Previous / next controller port |
-| D-pad up / down | Previous / next settings item |
-| `CROSS` | Apply highlighted settings item |
-| `TRIANGLE` | Toggle raw / normalized value display |
-| `SQUARE` | Cycle language (`en`, `ru`, `pt-BR`) |
-| `CIRCLE` | Toggle conservative title-safe framing |
+
+Screen-specific controls:
+
+| Screen | Input | Action |
+|---|---|---|
+| Settings | D-pad up/down | Select setting |
+| Settings | `CROSS` / `SQUARE` | Change setting / cycle language |
+| Circle accuracy | `CROSS` | Start or stop recording |
+| Circle accuracy | `SQUARE` | Clear trajectory |
+| Vibration | `CROSS` / `TRIANGLE` | Pulse / sustained |
+| Vibration | `CIRCLE` / `SQUARE` | Alternate / stop |
+| Storage | D-pad up/down, `CROSS` | Navigate, enter or open |
+| Storage | `CIRCLE` / `SQUARE` | Back / refresh |
+| Storage | `L3` | Switch memory card / HDD view |
 
 Settings include language, title-safe framing, raw-value display, selected
 port, analog calibration mode (nominal vs measured center) and a 0–40%
@@ -81,4 +94,6 @@ produces `PS2TEST.elf` in the repository root.
 
 ## License
 
-MIT. See `LICENSE`.
+PS2TEST source: MIT. See `LICENSE`.
+Embedded glyph data is generated from Noto Sans Regular (SIL Open Font
+License); see `assets/fonts/NotoSans-LICENSE.txt` and `tools/gen_font.ps1`.
