@@ -27,7 +27,8 @@ features are reported as such.
 Validation status: host portable tests pass. PS2SDK compile/link passes with
 the ps2dev 2018-10-19 toolchain, producing a valid statically linked MIPS
 ELF32 `PS2TEST.elf`. PCSX2 run and real-hardware verification remain
-**not performed**. See `docs/build.md` and `docs/testing.md` for details.
+**not performed**. See `docs/build.md`, `docs/testing.md`, and
+`docs/hardware-verification.md` for details.
 
 ## Layout
 
