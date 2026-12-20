@@ -6,6 +6,23 @@
 #ifdef __PS2__
 #include <libmc.h>
 #include <kernel.h>
+
+static mc_error_t fv_wait_sync(int *out_result)
+{
+    int cmd = 0;
+    int result = 0;
+    int spins = 0;
+    while (spins < 2000000) {
+        int state = mcSync(MC_NOWAIT, &cmd, &result);
+        if (state == 0) { spins++; continue; }
+        if (state == 1) {
+            if (out_result) *out_result = result;
+            return MC_ERR_NONE;
+        }
+        return MC_ERR_IO;
+    }
+    return MC_ERR_TIMEOUT;
+}
 #endif
 
 static int32_t clamp_offset(int32_t off, int32_t size)
@@ -66,7 +83,7 @@ mc_error_t file_viewer_open(file_viewer_t* viewer, const char* path)
             viewer->last_error = MC_ERR_IO;
             return MC_ERR_IO;
         }
-        if (mcSync(0, NULL, &cmd_ret) < 0 || cmd_ret < 0) {
+        if (fv_wait_sync(&cmd_ret) != MC_ERR_NONE || cmd_ret < 0) {
             viewer->last_error = MC_ERR_IO;
             return MC_ERR_IO;
         }
@@ -76,11 +93,11 @@ mc_error_t file_viewer_open(file_viewer_t* viewer, const char* path)
 
         /* Determine size by seeking to end then back to 0 (read-only). */
         ret = mcSeek(fd, 0, 2 /* SEEK_END */);
-        if (ret >= 0 && mcSync(0, NULL, &cmd_ret) >= 0 && cmd_ret >= 0) {
+        if (ret >= 0 && fv_wait_sync(&cmd_ret) == MC_ERR_NONE && cmd_ret >= 0) {
             viewer->file_size = cmd_ret;
             ret = mcSeek(fd, 0, 0 /* SEEK_SET */);
             if (ret >= 0) {
-                (void)mcSync(0, NULL, &cmd_ret);
+                (void)fv_wait_sync(&cmd_ret);
             } else {
                 /* size known but seek back failed; close */
                 viewer->last_error = MC_ERR_IO;
@@ -113,7 +130,7 @@ mc_error_t file_viewer_close(file_viewer_t* viewer)
         int cmd_ret = 0;
         int ret = mcClose(viewer->fd);
         (void)ret;
-        (void)mcSync(0, NULL, &cmd_ret);
+        (void)fv_wait_sync(&cmd_ret);
     }
 #endif
 
@@ -142,7 +159,7 @@ mc_error_t file_viewer_seek(file_viewer_t* viewer, int32_t offset)
             viewer->last_error = MC_ERR_IO;
             return MC_ERR_IO;
         }
-        if (mcSync(0, NULL, &cmd_ret) < 0 || cmd_ret < 0) {
+        if (fv_wait_sync(&cmd_ret) != MC_ERR_NONE || cmd_ret < 0) {
             viewer->last_error = MC_ERR_IO;
             return MC_ERR_IO;
         }
@@ -192,13 +209,16 @@ mc_error_t file_viewer_read_lines(file_viewer_t* viewer, fv_hex_line_t* out_line
             viewer->last_error = MC_ERR_IO;
             break;
         }
-        if (mcSync(0, NULL, &cmd_ret) < 0 || cmd_ret < 0) {
+        if (fv_wait_sync(&cmd_ret) != MC_ERR_NONE || cmd_ret < 0) {
             viewer->last_error = MC_ERR_IO;
             break;
         }
         nread = cmd_ret;
         if (nread <= 0) {
             break;
+        }
+        if (nread > FV_LINE_BYTES) {
+            nread = FV_LINE_BYTES;
         }
 
         out_lines[lines].offset = (uint32_t)viewer->offset;
@@ -213,12 +233,6 @@ mc_error_t file_viewer_read_lines(file_viewer_t* viewer, fv_hex_line_t* out_line
             break; /* EOF */
         }
     }
-#else
-    (void)i;
-    viewer->last_error = MC_ERR_NOT_INIT;
-    return MC_ERR_NOT_INIT;
-#endif
-
     if (out_count != NULL) {
         *out_count = lines;
     }
@@ -226,6 +240,12 @@ mc_error_t file_viewer_read_lines(file_viewer_t* viewer, fv_hex_line_t* out_line
         return viewer->last_error;
     }
     return MC_ERR_NONE;
+#else
+    (void)i;
+    (void)lines;
+    viewer->last_error = MC_ERR_NOT_INIT;
+    return MC_ERR_NOT_INIT;
+#endif
 }
 
 uint16_t file_viewer_progress_permille(const file_viewer_t* viewer)
@@ -254,6 +274,7 @@ void file_viewer_format_line(const fv_hex_line_t* line, char* dst, int32_t dst_s
 {
     int32_t pos = 0;
     int32_t i;
+    int written;
 
     if (dst == NULL || dst_size <= 0) {
         return;
@@ -263,7 +284,12 @@ void file_viewer_format_line(const fv_hex_line_t* line, char* dst, int32_t dst_s
         return;
     }
 
-    pos += snprintf(dst + pos, (size_t)(dst_size - pos), "%08X: ", (unsigned int)line->offset);
+    written = snprintf(dst + pos, (size_t)(dst_size - pos), "%08X: ", (unsigned int)line->offset);
+    if (written < 0) {
+        dst[0] = '\0';
+        return;
+    }
+    pos += written;
     if (pos >= dst_size) {
         dst[dst_size - 1] = '\0';
         return;
@@ -274,16 +300,23 @@ void file_viewer_format_line(const fv_hex_line_t* line, char* dst, int32_t dst_s
             break;
         }
         if (i < line->valid_count) {
-            pos += snprintf(dst + pos, (size_t)(dst_size - pos), "%02X ", (unsigned int)line->bytes[i]);
+            written = snprintf(dst + pos, (size_t)(dst_size - pos), "%02X ", (unsigned int)line->bytes[i]);
         } else {
-            pos += snprintf(dst + pos, (size_t)(dst_size - pos), "   ");
+            written = snprintf(dst + pos, (size_t)(dst_size - pos), "   ");
         }
+        if (written < 0) {
+            break;
+        }
+        pos += written;
     }
 
     if (pos + 2 < dst_size) {
-        pos += snprintf(dst + pos, (size_t)(dst_size - pos), " |");
+        written = snprintf(dst + pos, (size_t)(dst_size - pos), " |");
+        if (written > 0) {
+            pos += written;
+        }
     }
-    for (i = 0; i < FV_LINE_BYTES && (pos + 2) < dst_size; i++) {
+    for (i = 0; i < FV_LINE_BYTES && (pos + 1) < dst_size; i++) {
         unsigned char c = (i < line->valid_count) ? line->bytes[i] : (unsigned char)' ';
         if (i >= line->valid_count) {
             dst[pos++] = ' ';
@@ -294,7 +327,7 @@ void file_viewer_format_line(const fv_hex_line_t* line, char* dst, int32_t dst_s
         }
         dst[pos] = '\0';
     }
-    if (pos + 2 < dst_size) {
+    if (pos + 1 < dst_size) {
         dst[pos++] = '|';
         dst[pos] = '\0';
     }

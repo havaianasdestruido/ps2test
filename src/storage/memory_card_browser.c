@@ -9,10 +9,39 @@
 #endif
 
 #define MC_BROWSER_FLAG_SUBDIR 0x0020
+#define MC_BROWSER_FLAG_FILE   0x0010
+
+#ifdef __PS2__
+static mc_error_t mc_wait_sync(int *out_cmd_result)
+{
+    int state;
+    int cmd = 0;
+    int result = 0;
+    int spins = 0;
+    const int kMaxSpins = 2000000;
+
+    while (spins < kMaxSpins) {
+        state = mcSync(MC_NOWAIT, &cmd, &result);
+        if (state == 0) {
+            spins++;
+            continue;
+        }
+        if (state == 1) {
+            if (out_cmd_result) {
+                *out_cmd_result = result;
+            }
+            return MC_ERR_NONE;
+        }
+        return MC_ERR_IO;
+    }
+    return MC_ERR_TIMEOUT;
+}
+#endif
 
 static void path_join(char* dst, size_t dstsz, const char* base, const char* name)
 {
     size_t blen;
+    char trimmed[MC_BROWSER_PATH_MAX];
     if (dst == NULL || dstsz == 0) {
         return;
     }
@@ -23,13 +52,28 @@ static void path_join(char* dst, size_t dstsz, const char* base, const char* nam
         snprintf(dst, dstsz, "%s", base);
         return;
     }
-    if (strcmp(base, "/") == 0) {
+    snprintf(trimmed, sizeof(trimmed), "%s", base);
+    blen = strlen(trimmed);
+    while (blen > 1 && trimmed[blen - 1] == '/') {
+        trimmed[--blen] = '\0';
+    }
+    if (strcmp(trimmed, "/") == 0) {
         snprintf(dst, dstsz, "/%s", name);
     } else {
-        snprintf(dst, dstsz, "%s/%s", base, name);
+        snprintf(dst, dstsz, "%s/%s", trimmed, name);
     }
-    blen = strlen(dst);
-    (void)blen;
+}
+
+static void copy_str(char* dst, size_t dstsz, const char* src)
+{
+    if (dst == NULL || dstsz == 0) {
+        return;
+    }
+    if (src == NULL) {
+        dst[0] = '\0';
+        return;
+    }
+    snprintf(dst, dstsz, "%s", src);
 }
 
 void mc_browser_init(mc_browser_state_t* state, mc_slot_t slot)
@@ -75,18 +119,29 @@ mc_error_t mc_browser_refresh(mc_browser_state_t* state)
         int ret;
         int cmd_ret = 0;
         int entry_count = 0;
-        mcTable table[MC_BROWSER_MAX_ENTRIES];
+        sceMcTblGetDir table[MC_BROWSER_MAX_ENTRIES];
+        char pattern[MC_BROWSER_PATH_MAX + 4];
+        size_t plen;
         int i;
 
         memset(table, 0, sizeof(table));
+        snprintf(pattern, sizeof(pattern), "%s", state->current_path);
+        plen = strlen(pattern);
+        if (plen == 0) {
+            snprintf(pattern, sizeof(pattern), "/*");
+        } else if (pattern[plen - 1] == '/') {
+            snprintf(pattern + plen, sizeof(pattern) - plen, "*");
+        } else {
+            snprintf(pattern + plen, sizeof(pattern) - plen, "/*");
+        }
 
-        /* Request directory listing. Read-only. */
-        ret = mcGetDir(port, slot_idx, state->current_path, 0, MC_BROWSER_MAX_ENTRIES, table);
+        /* Request directory listing using wildcard pattern. Read-only. */
+        ret = mcGetDir(port, slot_idx, pattern, 0, MC_BROWSER_MAX_ENTRIES, table);
         if (ret < 0) {
             state->last_error = MC_ERR_IO;
             return MC_ERR_IO;
         }
-        if (mcSync(0, NULL, &cmd_ret) < 0 || cmd_ret < 0) {
+        if (mc_wait_sync(&cmd_ret) != MC_ERR_NONE || cmd_ret < 0) {
             state->last_error = MC_ERR_IO;
             return MC_ERR_IO;
         }
@@ -100,18 +155,17 @@ mc_error_t mc_browser_refresh(mc_browser_state_t* state)
 
         for (i = 0; i < entry_count; i++) {
             mc_dir_entry_t* dst = &state->entries[state->entry_count];
-            const mcTable* src = &table[i];
+            const sceMcTblGetDir* src = &table[i];
 
-            if (src->name[0] == '\0') {
+            if (src->EntryName[0] == '\0') {
                 continue;
             }
-            if (is_dot_entry(src->name)) {
+            if (is_dot_entry((const char *)src->EntryName)) {
                 continue;
             }
 
             memset(dst, 0, sizeof(*dst));
-            strncpy(dst->name, src->name, MC_BROWSER_NAME_MAX - 1);
-            dst->name[MC_BROWSER_NAME_MAX - 1] = '\0';
+            copy_str(dst->name, sizeof(dst->name), (const char *)src->EntryName);
 
             /* attrFile: directory bit commonly 0x0020 */
             if ((src->AttrFile & MC_BROWSER_FLAG_SUBDIR) != 0) {
@@ -186,6 +240,10 @@ mc_error_t mc_browser_enter(mc_browser_state_t* state)
 {
     const mc_dir_entry_t* ent;
     char new_path[MC_BROWSER_PATH_MAX];
+    char prev_path[MC_BROWSER_PATH_MAX];
+    int32_t prev_selected;
+    int32_t prev_scroll;
+    mc_error_t err;
 
     if (state == NULL) {
         return MC_ERR_INVALID_ARG;
@@ -198,12 +256,21 @@ mc_error_t mc_browser_enter(mc_browser_state_t* state)
         return MC_ERR_INVALID_ARG;
     }
 
+    copy_str(prev_path, sizeof(prev_path), state->current_path);
+    prev_selected = state->selected_index;
+    prev_scroll = state->scroll_offset;
+
     path_join(new_path, sizeof(new_path), state->current_path, ent->name);
-    strncpy(state->current_path, new_path, sizeof(state->current_path) - 1);
-    state->current_path[sizeof(state->current_path) - 1] = '\0';
+    copy_str(state->current_path, sizeof(state->current_path), new_path);
     state->selected_index = 0;
     state->scroll_offset = 0;
-    return mc_browser_refresh(state);
+    err = mc_browser_refresh(state);
+    if (err != MC_ERR_NONE) {
+        copy_str(state->current_path, sizeof(state->current_path), prev_path);
+        state->selected_index = prev_selected;
+        state->scroll_offset = prev_scroll;
+    }
+    return err;
 }
 
 mc_error_t mc_browser_back(mc_browser_state_t* state)
@@ -216,25 +283,24 @@ mc_error_t mc_browser_back(mc_browser_state_t* state)
     }
     len = strlen(state->current_path);
     if (len <= 1) {
-        strncpy(state->current_path, "/", sizeof(state->current_path) - 1);
-        state->current_path[sizeof(state->current_path) - 1] = '\0';
+        copy_str(state->current_path, sizeof(state->current_path), "/");
         state->selected_index = 0;
+        state->scroll_offset = 0;
         return mc_browser_refresh(state);
     }
     /* strip trailing slash if any */
-    if (state->current_path[len - 1] == '/') {
-        state->current_path[len - 1] = '\0';
+    while (len > 1 && state->current_path[len - 1] == '/') {
+        state->current_path[--len] = '\0';
     }
     p = strrchr(state->current_path, '/');
     if (p == NULL || p == state->current_path) {
-        strncpy(state->current_path, "/", sizeof(state->current_path) - 1);
+        copy_str(state->current_path, sizeof(state->current_path), "/");
     } else {
         *(p + 1) = '\0';
-        if (strcmp(state->current_path, "") == 0) {
-            strncpy(state->current_path, "/", sizeof(state->current_path) - 1);
+        if (state->current_path[0] == '\0') {
+            copy_str(state->current_path, sizeof(state->current_path), "/");
         }
     }
-    state->current_path[sizeof(state->current_path) - 1] = '\0';
     state->selected_index = 0;
     state->scroll_offset = 0;
     return mc_browser_refresh(state);
@@ -272,7 +338,7 @@ mc_error_t mc_browser_read_icon_sys(mc_slot_t slot, const char* save_path, mc_ic
         if (ret < 0) {
             return MC_ERR_IO;
         }
-        if (mcSync(0, NULL, &cmd_ret) < 0 || cmd_ret < 0) {
+        if (mc_wait_sync(&cmd_ret) != MC_ERR_NONE || cmd_ret < 0) {
             return MC_ERR_IO;
         }
         fd = cmd_ret;
@@ -280,32 +346,50 @@ mc_error_t mc_browser_read_icon_sys(mc_slot_t slot, const char* save_path, mc_ic
         ret = mcRead(fd, buf, (int)sizeof(buf));
         if (ret < 0) {
             (void)mcClose(fd);
-            (void)mcSync(0, NULL, &cmd_ret);
+            (void)mc_wait_sync(&cmd_ret);
             return MC_ERR_IO;
         }
-        if (mcSync(0, NULL, &cmd_ret) < 0 || cmd_ret < 0) {
+        if (mc_wait_sync(&cmd_ret) != MC_ERR_NONE || cmd_ret < 0) {
             (void)mcClose(fd);
-            (void)mcSync(0, NULL, &cmd_ret);
+            (void)mc_wait_sync(&cmd_ret);
             return MC_ERR_IO;
         }
         nread = cmd_ret;
 
         ret = mcClose(fd);
         (void)ret;
-        (void)mcSync(0, NULL, &cmd_ret);
+        (void)mc_wait_sync(&cmd_ret);
 
-        if (nread < 0x40) {
-            return MC_ERR_IO;
+        if (nread < 0x104) {
+            return MC_ERR_UNSUPPORTED;
+        }
+
+        /* Validate PS2 icon.sys magic header ("PS2D"). */
+        if (buf[0] != 'P' || buf[1] != 'S' || buf[2] != '2' || buf[3] != 'D') {
+            return MC_ERR_UNSUPPORTED;
         }
 
         out_info->present = 1;
-        out_info->flags = (uint16_t)(buf[0x00] | ((uint16_t)buf[0x01] << 8));
-        memcpy(out_info->title, &buf[0x0C], 31);
-        out_info->title[31] = '\0';
-        memcpy(out_info->title2, &buf[0x2C], 31);
-        out_info->title2[31] = '\0';
-        if ((size_t)nread > 0x8C) {
-            memcpy(out_info->icon_name, &buf[0x6C], 31);
+        out_info->flags = (uint16_t)(buf[0x04] | ((uint16_t)buf[0x05] << 8));
+        {
+            uint16_t line2_off = (uint16_t)(buf[0x06] | ((uint16_t)buf[0x07] << 8));
+            size_t title_len = 0x44u; /* 68 bytes at 0xC0..0x103 */
+            if (line2_off > 0u && line2_off < title_len) {
+                size_t l1 = (line2_off < 31u) ? (size_t)line2_off : 31u;
+                size_t l2_avail = title_len - (size_t)line2_off;
+                size_t l2 = (l2_avail < 31u) ? l2_avail : 31u;
+                memcpy(out_info->title, &buf[0xC0], l1);
+                out_info->title[l1] = '\0';
+                memcpy(out_info->title2, &buf[0xC0 + line2_off], l2);
+                out_info->title2[l2] = '\0';
+            } else {
+                memcpy(out_info->title, &buf[0xC0], 31);
+                out_info->title[31] = '\0';
+                out_info->title2[0] = '\0';
+            }
+        }
+        if ((size_t)nread >= 0x144u) {
+            memcpy(out_info->icon_name, &buf[0x104], 31);
             out_info->icon_name[31] = '\0';
         } else {
             out_info->icon_name[0] = '\0';

@@ -11,7 +11,7 @@
 #endif
 
 #ifndef MC_TYPE_MC
-#define MC_TYPE_MC 2
+#define MC_TYPE_MC 0
 #endif
 
 static int s_mc_inited = 0;
@@ -22,6 +22,42 @@ static int mc_load_module(const char* path, int arg_len, const char* args)
     int ret = SifLoadModule(path, arg_len, args);
     return ret;
 }
+
+/* Wait for an async libmc command to complete.
+ * mcSync(1,...) polls (non-blocking) in PS2SDK; 0 means busy, 1 means finished,
+ * -1 means not running/unused. We poll with a bounded spin to avoid hanging. */
+static mc_error_t mc_wait_sync(int *out_cmd_result)
+{
+    int state;
+    int cmd = 0;
+    int result = 0;
+    int spins = 0;
+    const int kMaxSpins = 2000000; /* bounded wait; prevents hard lock on bad device */
+
+    while (spins < kMaxSpins) {
+        state = mcSync(MC_NOWAIT, &cmd, &result);
+        if (state == 0) {
+            spins++;
+            continue;
+        }
+        if (state == 1) {
+            /* mcSync result is command-specific. For mcGetInfo, -1 and -2 mean
+             * formatted/unformatted card inserted; only callers interpret it. */
+            if (out_cmd_result) {
+                *out_cmd_result = result;
+            }
+            return MC_ERR_NONE;
+        }
+        if (state == -1) {
+            /* No command pending/ready; treat as I/O error for the caller. */
+            return MC_ERR_IO;
+        }
+        /* Unknown state */
+        return MC_ERR_IO;
+    }
+
+    return MC_ERR_TIMEOUT;
+}
 #endif
 
 mc_error_t mc_diag_init(void)
@@ -31,21 +67,18 @@ mc_error_t mc_diag_init(void)
 
     SifInitRpc(0);
 
-    /* Load required I/O/modules for memory card access (best-effort sequence). */
-    ret = mc_load_module("rom0:SIO2MAN", 0, NULL);
+    /* Load required I/O modules for memory card access (best-effort sequence).
+     * These may already be resident depending on boot environment. */
+    (void)mc_load_module("rom0:SIO2MAN", 0, NULL);
+    (void)mc_load_module("rom0:MCMAN", 0, NULL);
+    (void)mc_load_module("rom0:MCSERV", 0, NULL);
+
+    ret = mcInit(MC_TYPE_MC);
     if (ret < 0) {
-        /* Try alternate common paths if ROM path fails (loaded elsewhere). */
-    }
-    ret = mc_load_module("rom0:MCMAN", 0, NULL);
-    if (ret < 0) {
-        /* ignore, may already be loaded */
-    }
-    ret = mc_load_module("rom0:MCSERV", 0, NULL);
-    if (ret < 0) {
-        /* ignore, may already be loaded */
+        s_mc_inited = 0;
+        return MC_ERR_IO;
     }
 
-    mcInit(MC_TYPE_MC);
     s_mc_inited = 1;
     return MC_ERR_NONE;
 #else
@@ -67,17 +100,39 @@ void mc_diag_shutdown(void)
 #ifdef __PS2__
 static mc_status_t status_from_info(int type, int formatted)
 {
-    if (type < 0) {
+    /* mcGetInfo reports: <= 0 no card (sceMcTypeNoCard == 0), 1 PS1 card,
+     * 2 PS2 card, 3 PocketStation. MC_TYPE_MC (0) is only for mcInit(). */
+    if (type <= 0) {
         return MC_STATUS_NOT_PRESENT;
     }
     if (formatted == 0) {
         return MC_STATUS_UNFORMATTED;
     }
-    /* type == 2 is standard PS2 MC in common cases; treat others as unsupported/unknown but present. */
-    if (type == MC_TYPE_MC || type == 0x2) {
+    if (type == 2) {
         return MC_STATUS_READY;
     }
     return MC_STATUS_UNSUPPORTED;
+}
+
+static void fill_error_from_status(mc_card_info_t *out_info)
+{
+    switch (out_info->status) {
+        case MC_STATUS_NOT_PRESENT:
+            out_info->last_error = MC_ERR_NO_CARD;
+            break;
+        case MC_STATUS_UNFORMATTED:
+            out_info->last_error = MC_ERR_UNFORMATTED;
+            break;
+        case MC_STATUS_UNSUPPORTED:
+            out_info->last_error = MC_ERR_UNSUPPORTED;
+            break;
+        case MC_STATUS_READY:
+            out_info->last_error = MC_ERR_NONE;
+            break;
+        default:
+            out_info->last_error = MC_ERR_IO;
+            break;
+    }
 }
 #endif
 
@@ -96,6 +151,7 @@ mc_error_t mc_diag_query_slot(mc_slot_t slot, mc_card_info_t* out_info)
     out_info->bad_block = -1;
 
     if (slot != MC_SLOT_PORT0 && slot != MC_SLOT_PORT1) {
+        out_info->status = MC_STATUS_ERROR;
         out_info->last_error = MC_ERR_INVALID_ARG;
         return MC_ERR_INVALID_ARG;
     }
@@ -109,55 +165,58 @@ mc_error_t mc_diag_query_slot(mc_slot_t slot, mc_card_info_t* out_info)
 
     {
         int port = (slot == MC_SLOT_PORT0) ? 0 : 1;
-        int slot_idx = 0; /* main slot */
-        int type = 0;
+        int slot_idx = 0; /* main slot only; read-only detection */
+        int type = -1;
         int formatted = 0;
         int free_clusters = 0;
         int ret;
+        int cmd_ret = 0;
+        mc_error_t sync_err;
 
         ret = mcGetInfo(port, slot_idx, &type, &formatted, &free_clusters);
-        if (ret == 0) {
-            /* wait for completion */
-            int cmd_ret = 0;
-            int res = mcSync(0, NULL, &cmd_ret);
-            (void)res;
-            if (cmd_ret < 0) {
-                out_info->status = MC_STATUS_ERROR;
-                out_info->last_error = MC_ERR_IO;
-                out_info->type = type;
-                out_info->formatted = formatted;
-                return MC_ERR_IO;
-            }
-        } else {
+        if (ret < 0) {
             out_info->status = MC_STATUS_ERROR;
             out_info->last_error = MC_ERR_IO;
             return MC_ERR_IO;
         }
+
+        /* mcGetInfo is asynchronous: poll mcSync until completion or timeout. */
+        sync_err = mc_wait_sync(&cmd_ret);
+        if (sync_err != MC_ERR_NONE) {
+            out_info->type = type;
+            out_info->formatted = formatted;
+            out_info->status = (sync_err == MC_ERR_TIMEOUT) ? MC_STATUS_ERROR : MC_STATUS_ERROR;
+            out_info->last_error = sync_err;
+            return sync_err;
+        }
+
+        /* mcGetInfo result: 0 = same card, -1 = formatted card inserted,
+         * -2 = unformatted card inserted, < -2 = hardware error. */
+        if (cmd_ret < -2) {
+            out_info->type = type;
+            out_info->formatted = formatted;
+            out_info->status = MC_STATUS_ERROR;
+            out_info->last_error = MC_ERR_IO;
+            return MC_ERR_IO;
+        }
+        if (cmd_ret == -1) formatted = 1;
+        if (cmd_ret == -2) formatted = 0;
 
         out_info->type = type;
         out_info->formatted = formatted;
         out_info->status = status_from_info(type, formatted);
 
         if (out_info->status == MC_STATUS_READY && free_clusters >= 0) {
-            /* PS2 MC cluster size is commonly 8KB; mcGetInfo free is often in clusters depending on impl.
-               We report as KB conservatively: free_clusters * 8 (common). */
-            out_info->free_kb = free_clusters * 8;
-        } else if (out_info->status == MC_STATUS_READY) {
-            out_info->free_kb = -1;
+            /* Common PS2 MC cluster size is 8KB; libmc reports free clusters.
+             * Guard against signed 32-bit overflow when multiplying by 8. */
+            if (free_clusters > (INT32_MAX / 8)) {
+                out_info->free_kb = INT32_MAX;
+            } else {
+                out_info->free_kb = free_clusters * 8;
+            }
         }
 
-        if (out_info->status == MC_STATUS_NOT_PRESENT) {
-            out_info->last_error = MC_ERR_NO_CARD;
-        } else if (out_info->status == MC_STATUS_UNFORMATTED) {
-            out_info->last_error = MC_ERR_UNFORMATTED;
-        } else if (out_info->status == MC_STATUS_UNSUPPORTED) {
-            out_info->last_error = MC_ERR_UNSUPPORTED;
-        } else if (out_info->status == MC_STATUS_READY) {
-            out_info->last_error = MC_ERR_NONE;
-        } else {
-            out_info->last_error = MC_ERR_IO;
-        }
-
+        fill_error_from_status(out_info);
         return out_info->last_error;
     }
 #else
