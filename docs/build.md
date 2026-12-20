@@ -51,10 +51,10 @@ Preprocessor defines passed to every EE compile unit:
 Link libraries are:
 
 ```
--lpad -ldraw -lgraph -lmath3d -lpacket -ldma -lfileXio -lpatches -lm -lc
+-lpad -ldraw -lgraph -lmath3d -lpacket -ldma -lfileXio -lpatches -lmc -lhdd -lm -lc
 ```
 
-Clean with `make clean` (provided by `Makefile.eeglobal`).
+Clean with `make clean` (provided by `Makefile`).
 
 ## Running
 
@@ -62,6 +62,10 @@ Clean with `make clean` (provided by `Makefile.eeglobal`).
   launch it with a homebrew loader (for example wLaunchELF). The application
   boots directly into the controller diagnostic screen; there is no splash or
   menu.
+- **Bootable ISO:** run `make iso` with `genisoimage` (or set `ISO_TOOL` to a
+  compatible `mkisofs`). This stages `BOOT.ELF` plus `SYSTEM.CNF` and writes
+  `PS2TEST.iso`. ISO structure was validated with `genisoimage 1.1.11` and
+  `isoinfo`; actual PS2 boot from disc remains unverified.
 - **PCSX2:** use `System > Boot ELF...` and select `PS2TEST.elf`. Configure
   PCSX2 pad mapping so host input reaches the virtual pads.
 
@@ -75,22 +79,20 @@ Report these separately; one does not imply the next:
 |---|---|---|
 | Host unit tests | Portable diagnostic math only; no PS2 hardware access | Pass: analog, circle, localization |
 | PS2SDK compile/link | Source builds into a valid `PS2TEST.elf` | **PASS** with ps2dev 2018-10-19 toolchain: `PS2TEST.elf`, MIPS ELF32, statically linked |
+| ISO structure | `SYSTEM.CNF` and `BOOT.ELF` present in ISO 9660 image | **PASS** with `genisoimage 1.1.11`; bootability not verified |
 | PCSX2 run | Emulator compatibility and input mapping | **Not verified** |
 | Real-hardware run | Actual pad, storage and video behavior | **Not verified** |
 
-Core-agent validation for this change:
+Validation evidence for this change:
 
 - `git diff --check` passed.
-- Host syntax check (compile-only, no link) of the portable core files
-  `src/app/app.c`, `src/app/navigation.c` and `src/app/settings.c` passed with
-  MSVC `cl /c /W3` (via `vcvars64.bat`), zero warnings. This proves only that
-  the C sources and headers are syntactically coherent; it does not exercise
-  PS2SDK code or hardware.
-- No PS2SDK/PS2DEV toolchain is installed here, so no `PS2TEST.elf`
-  compile/link was performed. `src/main.c` includes PS2SDK headers and was not
-  host-compiled. PCSX2 and real-hardware behavior remain unverified. The
-  8-screen state machine and settings prefs are unverified beyond source
-  inspection.
+- Host tests pass: analog math, circle accuracy, localization (69 IDs × 3
+  languages).
+- PS2 source syntax check passes against upstream PS2SDK headers.
+- `make clean && make` passes with the ps2dev 2018-10-19 toolchain, producing
+  `PS2TEST.elf` (MIPS ELF32, statically linked).
+- ISO structure check passes; real PS2 boot from disc, PCSX2, and real-hardware
+  behavior remain unverified.
 
 No simulated readings may be presented as measured values. A missing module is
 reported as unavailable, never inferred from a guessed format or zeroed data.

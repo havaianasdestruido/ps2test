@@ -5,6 +5,7 @@
 *.o
 *.a
 *.iso
+/iso_staging/
 
 # Host test artifacts
 /tests/bin/
