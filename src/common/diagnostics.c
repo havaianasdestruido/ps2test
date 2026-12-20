@@ -1,6 +1,7 @@
 #include "diagnostics.h"
 
 #include <math.h>
+#include "ps2test_compat.h"
 
 static float clampf(float v, float lo, float hi) {
     if (v < lo) return lo;

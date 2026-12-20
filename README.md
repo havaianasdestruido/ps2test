@@ -24,10 +24,10 @@ Implemented modules:
 No simulated hardware readings are produced. Unsupported or unavailable
 features are reported as such.
 
-Validation status: host portable tests pass. PS2SDK compile/link, PCSX2 run
-and real-hardware verification remain **not performed** in this environment
-because no PS2SDK toolchain is installed. See `docs/build.md` and
-`docs/testing.md` for the validation tiers.
+Validation status: host portable tests pass. PS2SDK compile/link passes with
+the ps2dev 2018-10-19 toolchain, producing a valid statically linked MIPS
+ELF32 `PS2TEST.elf`. PCSX2 run and real-hardware verification remain
+**not performed**. See `docs/build.md` and `docs/testing.md` for details.
 
 ## Layout
 
@@ -90,7 +90,9 @@ See `docs/build.md`. In short, with `PS2SDK` and `PS2DEV` set:
 make
 ```
 
-produces `PS2TEST.elf` in the repository root.
+produces `PS2TEST.elf` in the repository root. No bootable ISO was produced;
+no ISO tool was available in this workspace. The ELF is directly launchable
+from a homebrew loader or PCSX2 `Boot ELF...`.
 
 ## License
 

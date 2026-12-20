@@ -9,7 +9,7 @@ levels. One does not imply the next.
 |---|---|---|
 | Host unit tests | Portable logic only; no PS2 hardware | **PASS**: analog math, circle accuracy, localization (69 IDs × 3 languages). |
 | PS2 source syntax check | All EE sources parsed against real PS2SDK headers | **PASS**: `tools/ps2_syntax_check.sh` with upstream `ps2sdk` headers. Not a compile/link. |
-| PS2SDK compile/link | Full EE build produces `PS2TEST.elf` | In progress; requires configured `PS2SDK`/`PS2DEV`. |
+| PS2SDK compile/link | Full EE build produces `PS2TEST.elf` | **PASS** with ps2dev 2018-10-19 toolchain. ELF32 MIPS, statically linked, entry `0x1000d8`. |
 | PCSX2 run | Emulator compatibility, host pad mapping | **Not verified.** |
 | Real-hardware run | Real pad, storage, video, fonts | **Not verified.** |
 

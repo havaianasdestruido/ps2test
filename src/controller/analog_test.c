@@ -1,6 +1,7 @@
 #include "analog_test.h"
 
 #include <math.h>
+#include "ps2test_compat.h"
 
 static float ps2t_clampf(float v, float lo, float hi)
 {

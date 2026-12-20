@@ -21,6 +21,7 @@ EE_OBJS  = $(EE_SRCS:.c=.o)
 EE_OBJS := $(EE_OBJS:.cpp=.o)
 
 EE_INCS = -I. \
+	-Iinclude \
 	-Isrc \
 	-Isrc/app \
 	-Isrc/common \
@@ -29,8 +30,8 @@ EE_INCS = -I. \
 	-Isrc/localization \
 	-Isrc/storage
 
-EE_CFLAGS += -D__PS2__ -DPS2 -DNEWLIB_PORT_AWARE
-EE_LIBS = -lpad -ldraw -lgraph -lmath3d -lpacket -ldma -lfileXio -lpatches -lm -lc
+EE_CFLAGS += -std=gnu99 -D__PS2__ -DPS2 -DNEWLIB_PORT_AWARE
+EE_LIBS = -lpad -ldraw -lgraph -lmath3d -lpacket -ldma -lfileXio -lpatches -lmc -lhdd -lm -lc
 
 ifndef PS2SDK
 $(error PS2SDK is not set. Configure PS2DEV/PS2SDK as described in docs/build.md.)

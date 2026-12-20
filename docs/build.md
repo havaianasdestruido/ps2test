@@ -74,7 +74,7 @@ Report these separately; one does not imply the next:
 | Level | What it proves | Current state |
 |---|---|---|
 | Host unit tests | Portable diagnostic math only; no PS2 hardware access | Pass: analog, circle, localization |
-| PS2SDK compile/link | Source builds into a valid `PS2TEST.elf` | **Not verified here** — no toolchain available |
+| PS2SDK compile/link | Source builds into a valid `PS2TEST.elf` | **PASS** with ps2dev 2018-10-19 toolchain: `PS2TEST.elf`, MIPS ELF32, statically linked |
 | PCSX2 run | Emulator compatibility and input mapping | **Not verified** |
 | Real-hardware run | Actual pad, storage and video behavior | **Not verified** |
 

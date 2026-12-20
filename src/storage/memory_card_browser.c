@@ -1,4 +1,4 @@
-﻿#include "memory_card_browser.h"
+#include "memory_card_browser.h"
 
 #include <stdio.h>
 #include <string.h>

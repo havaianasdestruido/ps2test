@@ -1,4 +1,4 @@
-﻿#include "controller_diagram.h"
+#include "controller_diagram.h"
 #include "renderer.h"
 
 #include <stddef.h>

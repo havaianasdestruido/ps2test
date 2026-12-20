@@ -1,4 +1,4 @@
-﻿#include "analog_visualization.h"
+#include "analog_visualization.h"
 #include "renderer.h"
 
 #include <stddef.h>

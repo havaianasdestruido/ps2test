@@ -1,6 +1,7 @@
 #include "circle_test.h"
 
 #include <math.h>
+#include "ps2test_compat.h"
 #include <stddef.h>
 
 #ifndef M_PI

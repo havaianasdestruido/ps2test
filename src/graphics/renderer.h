@@ -1,4 +1,4 @@
-﻿#ifndef PS2TEST_RENDERER_H
+#ifndef PS2TEST_RENDERER_H
 #define PS2TEST_RENDERER_H
 
 #include <stdint.h>

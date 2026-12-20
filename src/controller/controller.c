@@ -1,4 +1,4 @@
-﻿/*
+/*
  * PS2 controller acquisition (libpad) for ports 0 and 1.
  * Raw readings preserved from struct padButtonStatus; unavailable marked via flags.
  */

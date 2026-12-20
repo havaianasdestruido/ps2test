@@ -1,4 +1,4 @@
-﻿#include "button_test.h"
+#include "button_test.h"
 
 #include <stddef.h>
 #include <string.h>
